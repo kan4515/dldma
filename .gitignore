@@ -1,0 +1,7 @@
+node_modules
+.next
+out
+work
+*.log
+.env
+.env.local

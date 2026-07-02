@@ -1,0 +1,25 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: "Pretendard", "SUIT", "Noto Sans KR", "Apple SD Gothic Neo";
+  color: #4b3528;
+  background: #fff8ea;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top left, rgba(255, 231, 168, 0.55), transparent 34rem),
+    linear-gradient(180deg, #fff8ea 0%, #fffdf7 45%, #fff8ea 100%);
+}
+
+::selection {
+  background: #f6a35b;
+  color: #fffdf7;
+}
