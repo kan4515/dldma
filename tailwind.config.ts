@@ -9,12 +9,12 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        cream: "#fff8ea",
-        butter: "#ffe7a8",
-        leaf: "#b7d889",
-        citrus: "#f6a35b",
-        cocoa: "#4b3528",
-        linen: "#fffdf7",
+        cream: "#eafff6",
+        butter: "#c7fff0",
+        leaf: "#20c987",
+        citrus: "#25b9b0",
+        cocoa: "#090c1d",
+        linen: "#ffffff",
       },
       fontFamily: {
         sans: [
@@ -25,7 +25,8 @@ const config: Config = {
         ],
       },
       boxShadow: {
-        soft: "0 18px 45px rgba(118, 89, 48, 0.12)",
+        soft: "0 24px 60px rgba(0, 0, 0, 0.22)",
+        glow: "0 0 42px rgba(37, 185, 176, 0.28)",
       },
     },
   },

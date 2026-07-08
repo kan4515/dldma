@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { navigation } from "@/data/site";
 
 const sectionIdByLabel: Record<string, string> = {
@@ -9,20 +10,27 @@ const sectionIdByLabel: Record<string, string> = {
 
 export function Header() {
   return (
-    <header className="sticky top-0 z-50 border-b border-cocoa/10 bg-cream/90 backdrop-blur-xl">
+    <header className="sticky top-0 z-50 border-b border-white/10 bg-cocoa/85 backdrop-blur-xl">
       <nav className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4 sm:px-8">
-        <a href="#" className="flex items-center gap-2" aria-label="이음 홈">
-          <span className="grid h-10 w-10 place-items-center rounded-full bg-citrus text-lg font-black text-white shadow-soft">
-            이
+        <a href="#" className="flex items-center gap-3" aria-label="이음 X 청춘아람 홈">
+          <Image
+            src="/images/chungchunaram-logo.png"
+            alt="청춘아람 로고"
+            width={150}
+            height={64}
+            className="h-9 w-auto"
+            priority
+          />
+          <span className="hidden text-sm font-black tracking-wide text-white sm:inline">
+            이음 X 청춘아람
           </span>
-          <span className="text-2xl font-black tracking-tight text-cocoa">이음</span>
         </a>
         <div className="hidden items-center gap-8 md:flex">
           {navigation.map((item) => (
             <a
               key={item}
               href={`#${sectionIdByLabel[item]}`}
-              className="text-sm font-semibold text-cocoa/75 transition hover:text-citrus"
+              className="text-sm font-semibold text-white/70 transition hover:text-leaf"
             >
               {item}
             </a>
@@ -30,7 +38,7 @@ export function Header() {
         </div>
         <a
           href="#프로그램"
-          className="rounded-full bg-cocoa px-5 py-2.5 text-sm font-bold text-white transition hover:bg-citrus"
+          className="rounded-full bg-leaf px-5 py-2.5 text-sm font-black text-cocoa transition hover:bg-citrus"
         >
           강좌 신청
         </a>

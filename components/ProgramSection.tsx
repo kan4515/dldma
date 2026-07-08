@@ -2,13 +2,13 @@ import { programs } from "@/data/site";
 import { SectionHeading } from "./SectionHeading";
 
 const accentClass = {
-  orange: "bg-orange-100 text-orange-700",
-  green: "bg-lime-100 text-lime-800",
-  yellow: "bg-yellow-100 text-yellow-800",
+  orange: "bg-citrus/16 text-citrus ring-citrus/25",
+  green: "bg-leaf/16 text-leaf ring-leaf/25",
+  yellow: "bg-cream/12 text-cream ring-cream/20",
 };
 
 function applicationHref(programTitle: string) {
-  const subject = encodeURIComponent(`[이음 프로그램 신청] ${programTitle}`);
+  const subject = encodeURIComponent(`[이음 X 청춘아람 프로그램 신청] ${programTitle}`);
   const body = encodeURIComponent(
     `신청하고 싶은 강좌: ${programTitle}\n이름:\n연락처:\n문의사항:`,
   );
@@ -30,21 +30,21 @@ export function ProgramSection() {
             <a
               key={program.title}
               href={applicationHref(program.title)}
-              className="flex min-h-64 flex-col rounded-3xl border border-cocoa/10 bg-linen p-6 shadow-soft transition hover:-translate-y-1 hover:border-citrus"
+              className="group flex min-h-64 flex-col rounded-3xl border border-white/10 bg-white/[0.07] p-6 shadow-soft backdrop-blur transition hover:-translate-y-1 hover:border-leaf/60 hover:bg-white/[0.1]"
             >
               <div className="mb-5 flex items-center justify-between gap-3">
                 <span
-                  className={`rounded-full px-3 py-1 text-xs font-black ${accentClass[program.accent]}`}
+                  className={`rounded-full px-3 py-1 text-xs font-black ring-1 ${accentClass[program.accent]}`}
                 >
                   {program.category}
                 </span>
-                <span className="text-xs font-bold text-cocoa/45">{program.schedule}</span>
+                <span className="text-xs font-bold text-white/40">{program.schedule}</span>
               </div>
-              <h3 className="text-2xl font-black text-cocoa">{program.title}</h3>
-              <p className="mt-4 flex-1 leading-7 text-cocoa/68">
+              <h3 className="text-2xl font-black text-white">{program.title}</h3>
+              <p className="mt-4 flex-1 leading-7 text-white/62">
                 {program.description}
               </p>
-              <span className="mt-6 inline-flex font-black text-citrus transition">
+              <span className="mt-6 inline-flex font-black text-leaf transition group-hover:text-citrus">
                 신청하기
               </span>
             </a>

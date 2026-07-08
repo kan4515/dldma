@@ -4,8 +4,8 @@
 
 :root {
   --font-sans: "Pretendard", "SUIT", "Noto Sans KR", "Apple SD Gothic Neo";
-  color: #4b3528;
-  background: #fff8ea;
+  color: #ffffff;
+  background: #090c1d;
 }
 
 html {
@@ -15,11 +15,12 @@ html {
 body {
   min-height: 100vh;
   background:
-    radial-gradient(circle at top left, rgba(255, 231, 168, 0.55), transparent 34rem),
-    linear-gradient(180deg, #fff8ea 0%, #fffdf7 45%, #fff8ea 100%);
+    radial-gradient(circle at top left, rgba(32, 201, 135, 0.18), transparent 28rem),
+    radial-gradient(circle at 85% 18%, rgba(37, 185, 176, 0.2), transparent 30rem),
+    linear-gradient(180deg, #090c1d 0%, #0d1328 42%, #07101f 100%);
 }
 
 ::selection {
-  background: #f6a35b;
-  color: #fffdf7;
+  background: #20c987;
+  color: #090c1d;
 }
