@@ -8,12 +8,7 @@ const accentClass = {
 };
 
 function applicationHref(programTitle: string) {
-  const subject = encodeURIComponent(`[이음 X 청춘아람 프로그램 신청] ${programTitle}`);
-  const body = encodeURIComponent(
-    `신청하고 싶은 강좌: ${programTitle}\n이름:\n연락처:\n문의사항:`,
-  );
-
-  return `mailto:hello@ieum.space?subject=${subject}&body=${body}`;
+  return `/apply?program=${encodeURIComponent(programTitle)}`;
 }
 
 export function ProgramSection() {
@@ -23,7 +18,7 @@ export function ProgramSection() {
         <SectionHeading
           eyebrow="PROGRAM"
           title="프로그램"
-          description="원하는 강좌 카드를 누르면 바로 신청 메일을 작성할 수 있습니다."
+          description="원하는 강좌 카드를 누르면 신청서 페이지로 이동합니다."
         />
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {programs.map((program) => (

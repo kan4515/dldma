@@ -1,0 +1,173 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import Image from "next/image";
+import { useSearchParams } from "next/navigation";
+import {
+  APPLICATION_STORAGE_KEY,
+  type Application,
+} from "@/data/admin";
+import { programs } from "@/data/site";
+
+function loadApplications(): Application[] {
+  if (typeof window === "undefined") return [];
+
+  try {
+    const saved = window.localStorage.getItem(APPLICATION_STORAGE_KEY);
+    return saved ? (JSON.parse(saved) as Application[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveApplications(applications: Application[]) {
+  window.localStorage.setItem(APPLICATION_STORAGE_KEY, JSON.stringify(applications));
+  window.dispatchEvent(new Event("ieum-applications-updated"));
+}
+
+export function ApplicationForm() {
+  const searchParams = useSearchParams();
+  const requestedProgram = searchParams.get("program") ?? "";
+  const initialProgram = useMemo(() => {
+    return programs.some((program) => program.title === requestedProgram)
+      ? requestedProgram
+      : programs[0]?.title ?? "";
+  }, [requestedProgram]);
+
+  const [program, setProgram] = useState(initialProgram);
+  const [submitted, setSubmitted] = useState(false);
+
+  function submitApplication(formData: FormData) {
+    const name = String(formData.get("name") || "").trim();
+    const phone = String(formData.get("phone") || "").trim();
+    const memo = String(formData.get("memo") || "").trim();
+
+    if (!name || !phone || !program) return;
+
+    const application: Application = {
+      id: Date.now(),
+      name,
+      phone,
+      program,
+      memo,
+      status: "접수",
+      createdAt: new Intl.DateTimeFormat("ko-KR", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      })
+        .format(new Date())
+        .replace(/\. /g, ".")
+        .replace(/\.$/, ""),
+    };
+
+    saveApplications([application, ...loadApplications()]);
+    setSubmitted(true);
+  }
+
+  return (
+    <main className="min-h-screen px-5 py-8 text-white sm:px-8">
+      <div className="mx-auto max-w-4xl">
+        <header className="rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 text-center shadow-soft backdrop-blur">
+          <Image
+            src="/images/chungchunaram-logo.png"
+            alt="청춘아람 로고"
+            width={180}
+            height={76}
+            className="mx-auto h-12 w-auto"
+            priority
+          />
+          <p className="mt-6 text-sm font-black tracking-[0.18em] text-leaf">
+            APPLICATION
+          </p>
+          <h1 className="mt-2 text-3xl font-black sm:text-5xl">
+            프로그램 신청서
+          </h1>
+          <p className="mx-auto mt-4 max-w-2xl leading-8 text-white/65">
+            신청 정보를 남겨주시면 담당자가 확인 후 연락드립니다.
+          </p>
+        </header>
+
+        <section className="mt-6 rounded-[2rem] border border-white/10 bg-white/[0.06] p-6 shadow-soft">
+          {submitted ? (
+            <div className="py-12 text-center">
+              <p className="text-sm font-black tracking-[0.18em] text-leaf">DONE</p>
+              <h2 className="mt-3 text-3xl font-black">신청이 접수되었습니다</h2>
+              <p className="mx-auto mt-4 max-w-xl leading-8 text-white/65">
+                관리자페이지의 신청자 관리 목록에서 방금 신청한 내용을 확인할 수 있습니다.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <a
+                  href="/admin"
+                  className="rounded-full bg-leaf px-7 py-4 font-black text-cocoa transition hover:bg-citrus"
+                >
+                  관리자페이지에서 확인
+                </a>
+                <a
+                  href="/"
+                  className="rounded-full border border-white/15 px-7 py-4 font-black text-white transition hover:border-leaf hover:text-leaf"
+                >
+                  메인으로 돌아가기
+                </a>
+              </div>
+            </div>
+          ) : (
+            <form action={submitApplication} className="grid gap-5">
+              <label className="grid gap-2 text-sm font-bold text-white/70">
+                신청 강좌
+                <select
+                  value={program}
+                  onChange={(event) => setProgram(event.target.value)}
+                  className="rounded-2xl border border-white/10 bg-cocoa px-4 py-4 text-white outline-none focus:border-leaf"
+                >
+                  {programs.map((item) => (
+                    <option key={item.title}>{item.title}</option>
+                  ))}
+                </select>
+              </label>
+              <TextInput name="name" label="이름" placeholder="이름을 입력하세요" />
+              <TextInput name="phone" label="연락처" placeholder="010-0000-0000" />
+              <label className="grid gap-2 text-sm font-bold text-white/70">
+                문의사항
+                <textarea
+                  name="memo"
+                  rows={5}
+                  placeholder="궁금한 점이나 요청사항을 입력하세요"
+                  className="resize-none rounded-2xl border border-white/10 bg-cocoa px-4 py-4 text-white outline-none placeholder:text-white/30 focus:border-leaf"
+                />
+              </label>
+              <button
+                type="submit"
+                className="rounded-full bg-leaf px-8 py-4 font-black text-cocoa transition hover:bg-citrus"
+              >
+                신청 제출하기
+              </button>
+            </form>
+          )}
+        </section>
+      </div>
+    </main>
+  );
+}
+
+function TextInput({
+  name,
+  label,
+  placeholder,
+}: {
+  name: string;
+  label: string;
+  placeholder: string;
+}) {
+  return (
+    <label className="grid gap-2 text-sm font-bold text-white/70">
+      {label}
+      <input
+        name={name}
+        required
+        placeholder={placeholder}
+        className="rounded-2xl border border-white/10 bg-cocoa px-4 py-4 text-white outline-none placeholder:text-white/30 focus:border-leaf"
+      />
+    </label>
+  );
+}
