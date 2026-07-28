@@ -5,7 +5,7 @@ export const dynamic = "force-dynamic";
 
 function config() {
   return {
-    url: process.env.SUPABASE_URL,
+    url: process.env.SUPABASE_URL || "https://nbywhntncypudgexqymy.supabase.co",
     key: process.env.SUPABASE_SERVICE_ROLE_KEY,
     adminPassword: process.env.ADMIN_PASSWORD,
   };
