@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import {
   APPLICATION_STORAGE_KEY,
   type Application,
 } from "@/data/admin";
-import { programs } from "@/data/site";
+import { programs as initialPrograms, type Program } from "@/data/site";
 
 function loadApplications(): Application[] {
   if (typeof window === "undefined") return [];
@@ -29,13 +29,33 @@ export function ApplicationForm() {
   const searchParams = useSearchParams();
   const requestedProgram = searchParams.get("program") ?? "";
   const initialProgram = useMemo(() => {
-    return programs.some((program) => program.title === requestedProgram)
+    return initialPrograms.some((program) => program.title === requestedProgram)
       ? requestedProgram
-      : programs[0]?.title ?? "";
+      : initialPrograms[0]?.title ?? "";
   }, [requestedProgram]);
 
+  const [programs, setPrograms] = useState<Program[]>(initialPrograms);
   const [program, setProgram] = useState(initialProgram);
   const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/programs", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("프로그램 목록을 불러오지 못했습니다.");
+        return response.json() as Promise<{ programs: Program[] }>;
+      })
+      .then((data) => {
+        setPrograms(data.programs);
+        setProgram(
+          data.programs.some((item) => item.title === requestedProgram)
+            ? requestedProgram
+            : data.programs[0]?.title ?? "",
+        );
+      })
+      .catch(() => {
+        setPrograms(initialPrograms);
+      });
+  }, [requestedProgram]);
 
   function submitApplication(formData: FormData) {
     const name = String(formData.get("name") || "").trim();
