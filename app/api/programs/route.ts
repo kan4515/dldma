@@ -11,9 +11,16 @@ function config() {
   };
 }
 
-function isConfigured() {
+function missingConfig() {
   const { url, key } = config();
-  return Boolean(url && key);
+  const missing: string[] = [];
+  if (!url) missing.push("SUPABASE_URL");
+  if (!key) missing.push("SUPABASE_SERVICE_ROLE_KEY");
+  return missing;
+}
+
+function isConfigured() {
+  return missingConfig().length === 0;
 }
 
 function isAdmin(request: NextRequest) {
@@ -32,7 +39,11 @@ function supabaseHeaders() {
 
 export async function GET() {
   if (!isConfigured()) {
-    return NextResponse.json({ programs: fallbackPrograms, configured: false });
+    return NextResponse.json({
+      programs: fallbackPrograms,
+      configured: false,
+      missing: missingConfig(),
+    });
   }
 
   const { url } = config();
@@ -57,7 +68,10 @@ export async function POST(request: NextRequest) {
   }
 
   if (!isConfigured()) {
-    return NextResponse.json({ message: "데이터베이스 연결 설정이 필요합니다." }, { status: 503 });
+    return NextResponse.json(
+      { message: `Vercel에서 ${missingConfig().join(", ")} 값을 읽지 못하고 있습니다.` },
+      { status: 503 },
+    );
   }
 
   const body = (await request.json()) as Partial<Program>;
@@ -104,7 +118,10 @@ export async function DELETE(request: NextRequest) {
   }
 
   if (!isConfigured()) {
-    return NextResponse.json({ message: "데이터베이스 연결 설정이 필요합니다." }, { status: 503 });
+    return NextResponse.json(
+      { message: `Vercel에서 ${missingConfig().join(", ")} 값을 읽지 못하고 있습니다.` },
+      { status: 503 },
+    );
   }
 
   const title = request.nextUrl.searchParams.get("title")?.trim();
