@@ -118,10 +118,17 @@ export function AdminDashboard() {
       },
       body: JSON.stringify({ title, category, schedule, description, accent: "green" }),
     });
-    const data = (await response.json()) as { program?: Program; message?: string };
+    const data = (await response.json()) as {
+      program?: Program;
+      message?: string;
+      supabase?: { status?: number; code?: string; message?: string };
+    };
 
     if (!response.ok || !data.program) {
-      setProgramMessage(data.message ?? "프로그램 저장에 실패했습니다.");
+      const diagnostic = data.supabase
+        ? ` (Supabase ${data.supabase.status ?? ""}${data.supabase.code ? ` / ${data.supabase.code}` : ""}: ${data.supabase.message ?? "오류 내용 없음"})`
+        : "";
+      setProgramMessage(`${data.message ?? "프로그램 저장에 실패했습니다."}${diagnostic}`);
       return;
     }
 
@@ -139,10 +146,16 @@ export function AdminDashboard() {
       method: "DELETE",
       headers: { "x-admin-password": adminPassword },
     });
-    const data = (await response.json()) as { message?: string };
+    const data = (await response.json()) as {
+      message?: string;
+      supabase?: { status?: number; code?: string; message?: string };
+    };
 
     if (!response.ok) {
-      setProgramMessage(data.message ?? "프로그램 삭제에 실패했습니다.");
+      const diagnostic = data.supabase
+        ? ` (Supabase ${data.supabase.status ?? ""}${data.supabase.code ? ` / ${data.supabase.code}` : ""}: ${data.supabase.message ?? "오류 내용 없음"})`
+        : "";
+      setProgramMessage(`${data.message ?? "프로그램 삭제에 실패했습니다."}${diagnostic}`);
       return;
     }
 

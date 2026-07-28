@@ -5,8 +5,8 @@ export const dynamic = "force-dynamic";
 
 function config() {
   return {
-    url: process.env.SUPABASE_URL || "https://nbywhntncypudgexqymy.supabase.co",
-    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    url: (process.env.SUPABASE_URL || "https://nbywhntncypudgexqymy.supabase.co").replace(/\/+$/, ""),
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
     adminPassword: process.env.ADMIN_PASSWORD,
   };
 }
@@ -44,6 +44,52 @@ function supabaseHeaders() {
   return headers;
 }
 
+type SupabaseError = {
+  code?: string;
+  details?: string;
+  hint?: string;
+  message?: string;
+};
+
+async function readSupabaseError(response: Response) {
+  const contentType = response.headers.get("content-type") ?? "";
+
+  if (contentType.includes("application/json")) {
+    const error = (await response.json().catch(() => ({}))) as SupabaseError;
+    return {
+      status: response.status,
+      code: error.code,
+      message: error.message,
+      details: error.details,
+      hint: error.hint,
+    };
+  }
+
+  return {
+    status: response.status,
+    message: (await response.text().catch(() => "")).slice(0, 500) || response.statusText,
+  };
+}
+
+function reportSupabaseError(operation: "list" | "create" | "delete", error: Awaited<ReturnType<typeof readSupabaseError>>) {
+  // Supabase error payloads contain schema diagnostics, not request headers.
+  // Never include the API key or the outbound headers in this log.
+  console.error("Supabase programs REST error", { operation, ...error });
+}
+
+function normalizeProgram(program: Partial<Program>): Program {
+  return {
+    title: String(program.title ?? ""),
+    category: String(program.category ?? ""),
+    description: String(program.description ?? ""),
+    schedule: String(program.schedule ?? ""),
+    accent:
+      program.accent === "orange" || program.accent === "yellow"
+        ? program.accent
+        : "green",
+  };
+}
+
 export async function GET() {
   if (!isConfigured()) {
     return NextResponse.json({
@@ -55,18 +101,21 @@ export async function GET() {
 
   const { url } = config();
   const response = await fetch(
-    `${url}/rest/v1/programs?select=title,category,description,schedule,accent&order=created_at.desc`,
+    `${url}/rest/v1/programs?select=*`,
     { headers: supabaseHeaders(), cache: "no-store" },
   );
 
   if (!response.ok) {
+    const error = await readSupabaseError(response);
+    reportSupabaseError("list", error);
     return NextResponse.json(
       { message: "프로그램 목록을 불러오지 못했습니다." },
-      { status: 500 },
+      { status: 502 },
     );
   }
 
-  return NextResponse.json({ programs: await response.json(), configured: true });
+  const programs = ((await response.json()) as Partial<Program>[]).map(normalizeProgram);
+  return NextResponse.json({ programs, configured: true });
 }
 
 export async function POST(request: NextRequest) {
@@ -91,12 +140,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ message: "모든 항목을 입력해 주세요." }, { status: 400 });
   }
 
-  const program: Program = {
+  const program = {
     title,
     category,
     schedule,
     description,
-    accent: body.accent === "orange" || body.accent === "yellow" ? body.accent : "green",
   };
 
   const { url } = config();
@@ -108,15 +156,20 @@ export async function POST(request: NextRequest) {
   });
 
   if (!response.ok) {
+    const error = await readSupabaseError(response);
+    reportSupabaseError("create", error);
     const duplicate = response.status === 409;
     return NextResponse.json(
-      { message: duplicate ? "같은 이름의 프로그램이 이미 있습니다." : "프로그램 저장에 실패했습니다." },
-      { status: duplicate ? 409 : 500 },
+      {
+        message: duplicate ? "같은 이름의 프로그램이 이미 있습니다." : "프로그램 저장에 실패했습니다.",
+        supabase: { status: error.status, code: error.code, message: error.message },
+      },
+      { status: duplicate ? 409 : 502 },
     );
   }
 
-  const [created] = (await response.json()) as Program[];
-  return NextResponse.json({ program: created }, { status: 201 });
+  const [created] = (await response.json()) as Partial<Program>[];
+  return NextResponse.json({ program: normalizeProgram(created ?? program) }, { status: 201 });
 }
 
 export async function DELETE(request: NextRequest) {
@@ -144,7 +197,15 @@ export async function DELETE(request: NextRequest) {
   });
 
   if (!response.ok) {
-    return NextResponse.json({ message: "프로그램 삭제에 실패했습니다." }, { status: 500 });
+    const error = await readSupabaseError(response);
+    reportSupabaseError("delete", error);
+    return NextResponse.json(
+      {
+        message: "프로그램 삭제에 실패했습니다.",
+        supabase: { status: error.status, code: error.code, message: error.message },
+      },
+      { status: 502 },
+    );
   }
 
   return NextResponse.json({ ok: true });
