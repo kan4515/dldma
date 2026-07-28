@@ -30,11 +30,18 @@ function isAdmin(request: NextRequest) {
 
 function supabaseHeaders() {
   const { key } = config();
-  return {
+  const headers: Record<string, string> = {
     apikey: key!,
-    Authorization: `Bearer ${key}`,
     "Content-Type": "application/json",
   };
+
+  // Legacy service_role keys are JWTs and may be used as a Bearer token.
+  // New sb_secret_ keys authenticate through the apikey header only.
+  if (key?.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+
+  return headers;
 }
 
 export async function GET() {
