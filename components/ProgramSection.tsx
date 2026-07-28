@@ -1,4 +1,7 @@
-import { programs } from "@/data/site";
+"use client";
+
+import { useEffect, useState } from "react";
+import { programs as initialPrograms, type Program } from "@/data/site";
 import { SectionHeading } from "./SectionHeading";
 
 const accentClass = {
@@ -12,6 +15,20 @@ function applicationHref(programTitle: string) {
 }
 
 export function ProgramSection() {
+  const [programs, setPrograms] = useState<Program[]>(initialPrograms);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/programs", { cache: "no-store" })
+      .then((response) => {
+        if (!response.ok) throw new Error("프로그램을 불러오지 못했습니다.");
+        return response.json() as Promise<{ programs: Program[] }>;
+      })
+      .then((data) => setPrograms(data.programs))
+      .catch(() => setPrograms(initialPrograms))
+      .finally(() => setLoading(false));
+  }, []);
+
   return (
     <section id="프로그램" className="px-5 py-16 sm:px-8">
       <div className="mx-auto max-w-7xl">
@@ -20,6 +37,7 @@ export function ProgramSection() {
           title="프로그램"
           description="원하는 강좌 카드를 누르면 신청서 페이지로 이동합니다."
         />
+        {loading ? <p className="mb-5 text-sm font-bold text-white/45">프로그램을 불러오는 중입니다.</p> : null}
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {programs.map((program) => (
             <a

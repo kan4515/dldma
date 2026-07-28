@@ -12,6 +12,7 @@ import {
   notices as initialNotices,
   programs as initialPrograms,
   reviews as initialReviews,
+  type Program,
 } from "@/data/site";
 
 type Tab = "programs" | "notices" | "applications" | "reviews";
@@ -51,6 +52,9 @@ export function AdminDashboard() {
   const [reviews, setReviews] = useState(initialReviews);
   const [applications, setApplications] = useState<Application[]>(initialApplications);
   const [selectedProgram, setSelectedProgram] = useState(initialPrograms[0]?.title ?? "");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [programMessage, setProgramMessage] = useState("");
+  const [programLoading, setProgramLoading] = useState(true);
 
   useEffect(() => {
     const syncApplications = () => {
@@ -68,6 +72,22 @@ export function AdminDashboard() {
     };
   }, []);
 
+  useEffect(() => {
+    const savedPassword = window.sessionStorage.getItem("ieum-admin-password") ?? "";
+    setAdminPassword(savedPassword);
+
+    fetch("/api/programs", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((data: { programs?: Program[] }) => {
+        if (data.programs) {
+          setPrograms(data.programs);
+          setSelectedProgram(data.programs[0]?.title ?? "");
+        }
+      })
+      .catch(() => setProgramMessage("프로그램 목록을 불러오지 못했습니다."))
+      .finally(() => setProgramLoading(false));
+  }, []);
+
   const stats = useMemo(
     () => [
       { label: "등록 프로그램", value: programs.length },
@@ -78,25 +98,57 @@ export function AdminDashboard() {
     [applications.length, notices.length, programs.length, reviews.length],
   );
 
-  function addProgram(formData: FormData) {
+  async function addProgram(formData: FormData) {
     const title = String(formData.get("title") || "").trim();
     const category = String(formData.get("category") || "").trim();
     const schedule = String(formData.get("schedule") || "").trim();
     const description = String(formData.get("description") || "").trim();
 
-    if (!title || !category || !schedule || !description) return;
+    if (!title || !category || !schedule || !description) {
+      setProgramMessage("모든 항목을 입력해 주세요.");
+      return;
+    }
 
-    setPrograms((current) => [
-      {
-        title,
-        category,
-        schedule,
-        description,
-        accent: "green",
+    setProgramMessage("저장 중입니다.");
+    const response = await fetch("/api/programs", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-admin-password": adminPassword,
       },
-      ...current,
-    ]);
+      body: JSON.stringify({ title, category, schedule, description, accent: "green" }),
+    });
+    const data = (await response.json()) as { program?: Program; message?: string };
+
+    if (!response.ok || !data.program) {
+      setProgramMessage(data.message ?? "프로그램 저장에 실패했습니다.");
+      return;
+    }
+
+    window.sessionStorage.setItem("ieum-admin-password", adminPassword);
+    setPrograms((current) => [data.program!, ...current]);
     setSelectedProgram(title);
+    setProgramMessage("등록되었습니다. 메인페이지에도 바로 표시됩니다.");
+  }
+
+  async function deleteProgram(title: string) {
+    if (!window.confirm(`‘${title}’ 프로그램을 삭제할까요?`)) return;
+
+    setProgramMessage("삭제 중입니다.");
+    const response = await fetch(`/api/programs?title=${encodeURIComponent(title)}`, {
+      method: "DELETE",
+      headers: { "x-admin-password": adminPassword },
+    });
+    const data = (await response.json()) as { message?: string };
+
+    if (!response.ok) {
+      setProgramMessage(data.message ?? "프로그램 삭제에 실패했습니다.");
+      return;
+    }
+
+    window.sessionStorage.setItem("ieum-admin-password", adminPassword);
+    setPrograms((current) => current.filter((item) => item.title !== title));
+    setProgramMessage("삭제되었습니다.");
   }
 
   function addNotice(formData: FormData) {
@@ -191,12 +243,28 @@ export function AdminDashboard() {
           {activeTab === "programs" ? (
             <div className="grid gap-6 lg:grid-cols-[0.85fr_1.15fr]">
               <AdminForm title="새 프로그램 등록" action={addProgram}>
+                <label className="grid gap-2 text-sm font-bold text-white/70">
+                  관리자 비밀번호
+                  <input
+                    type="password"
+                    value={adminPassword}
+                    onChange={(event) => setAdminPassword(event.target.value)}
+                    placeholder="Vercel에 설정한 관리자 비밀번호"
+                    className="rounded-2xl border border-white/10 bg-cocoa px-4 py-3 text-white outline-none placeholder:text-white/30 focus:border-leaf"
+                  />
+                </label>
                 <TextInput name="title" label="프로그램명" placeholder="예: 드로잉 원데이 클래스" />
                 <TextInput name="category" label="분류" placeholder="예: 취미 클래스" />
                 <TextInput name="schedule" label="일정" placeholder="예: 매주 토요일 14:00" />
                 <TextArea name="description" label="소개" placeholder="프로그램 설명을 입력하세요." />
+                {programMessage ? (
+                  <p className="rounded-2xl border border-white/10 bg-white/[0.05] px-4 py-3 text-sm font-bold text-white/70">
+                    {programMessage}
+                  </p>
+                ) : null}
               </AdminForm>
               <AdminList title="등록된 프로그램">
+                {programLoading ? <p className="text-sm text-white/50">목록을 불러오는 중입니다.</p> : null}
                 {programs.map((program) => (
                   <ItemCard key={`${program.title}-${program.schedule}`}>
                     <div>
@@ -207,7 +275,7 @@ export function AdminDashboard() {
                     </div>
                     <button
                       type="button"
-                      onClick={() => setPrograms((current) => current.filter((item) => item.title !== program.title))}
+                      onClick={() => deleteProgram(program.title)}
                       className="rounded-full border border-white/10 px-4 py-2 text-xs font-black text-white/60 hover:border-citrus hover:text-citrus"
                     >
                       삭제

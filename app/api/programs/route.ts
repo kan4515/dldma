@@ -1,0 +1,127 @@
+import { NextRequest, NextResponse } from "next/server";
+import { programs as fallbackPrograms, type Program } from "@/data/site";
+
+export const dynamic = "force-dynamic";
+
+function config() {
+  return {
+    url: process.env.SUPABASE_URL,
+    key: process.env.SUPABASE_SERVICE_ROLE_KEY,
+    adminPassword: process.env.ADMIN_PASSWORD,
+  };
+}
+
+function isConfigured() {
+  const { url, key } = config();
+  return Boolean(url && key);
+}
+
+function isAdmin(request: NextRequest) {
+  const { adminPassword } = config();
+  return Boolean(adminPassword && request.headers.get("x-admin-password") === adminPassword);
+}
+
+function supabaseHeaders() {
+  const { key } = config();
+  return {
+    apikey: key!,
+    Authorization: `Bearer ${key}`,
+    "Content-Type": "application/json",
+  };
+}
+
+export async function GET() {
+  if (!isConfigured()) {
+    return NextResponse.json({ programs: fallbackPrograms, configured: false });
+  }
+
+  const { url } = config();
+  const response = await fetch(
+    `${url}/rest/v1/programs?select=title,category,description,schedule,accent&order=created_at.desc`,
+    { headers: supabaseHeaders(), cache: "no-store" },
+  );
+
+  if (!response.ok) {
+    return NextResponse.json(
+      { message: "프로그램 목록을 불러오지 못했습니다." },
+      { status: 500 },
+    );
+  }
+
+  return NextResponse.json({ programs: await response.json(), configured: true });
+}
+
+export async function POST(request: NextRequest) {
+  if (!isAdmin(request)) {
+    return NextResponse.json({ message: "관리자 비밀번호가 올바르지 않습니다." }, { status: 401 });
+  }
+
+  if (!isConfigured()) {
+    return NextResponse.json({ message: "데이터베이스 연결 설정이 필요합니다." }, { status: 503 });
+  }
+
+  const body = (await request.json()) as Partial<Program>;
+  const title = String(body.title ?? "").trim();
+  const category = String(body.category ?? "").trim();
+  const schedule = String(body.schedule ?? "").trim();
+  const description = String(body.description ?? "").trim();
+
+  if (!title || !category || !schedule || !description) {
+    return NextResponse.json({ message: "모든 항목을 입력해 주세요." }, { status: 400 });
+  }
+
+  const program: Program = {
+    title,
+    category,
+    schedule,
+    description,
+    accent: body.accent === "orange" || body.accent === "yellow" ? body.accent : "green",
+  };
+
+  const { url } = config();
+  const response = await fetch(`${url}/rest/v1/programs`, {
+    method: "POST",
+    headers: { ...supabaseHeaders(), Prefer: "return=representation" },
+    body: JSON.stringify(program),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    const duplicate = response.status === 409;
+    return NextResponse.json(
+      { message: duplicate ? "같은 이름의 프로그램이 이미 있습니다." : "프로그램 저장에 실패했습니다." },
+      { status: duplicate ? 409 : 500 },
+    );
+  }
+
+  const [created] = (await response.json()) as Program[];
+  return NextResponse.json({ program: created }, { status: 201 });
+}
+
+export async function DELETE(request: NextRequest) {
+  if (!isAdmin(request)) {
+    return NextResponse.json({ message: "관리자 비밀번호가 올바르지 않습니다." }, { status: 401 });
+  }
+
+  if (!isConfigured()) {
+    return NextResponse.json({ message: "데이터베이스 연결 설정이 필요합니다." }, { status: 503 });
+  }
+
+  const title = request.nextUrl.searchParams.get("title")?.trim();
+  if (!title) {
+    return NextResponse.json({ message: "삭제할 프로그램을 찾을 수 없습니다." }, { status: 400 });
+  }
+
+  const { url } = config();
+  const response = await fetch(`${url}/rest/v1/programs?title=eq.${encodeURIComponent(title)}`, {
+    method: "DELETE",
+    headers: supabaseHeaders(),
+    cache: "no-store",
+  });
+
+  if (!response.ok) {
+    return NextResponse.json({ message: "프로그램 삭제에 실패했습니다." }, { status: 500 });
+  }
+
+  return NextResponse.json({ ok: true });
+}
