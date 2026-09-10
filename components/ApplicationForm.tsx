@@ -1,29 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import {
-  APPLICATION_STORAGE_KEY,
-  type Application,
-} from "@/data/admin";
 import { programs as initialPrograms, type Program } from "@/data/site";
-
-function loadApplications(): Application[] {
-  if (typeof window === "undefined") return [];
-
-  try {
-    const saved = window.localStorage.getItem(APPLICATION_STORAGE_KEY);
-    return saved ? (JSON.parse(saved) as Application[]) : [];
-  } catch {
-    return [];
-  }
-}
-
-function saveApplications(applications: Application[]) {
-  window.localStorage.setItem(APPLICATION_STORAGE_KEY, JSON.stringify(applications));
-  window.dispatchEvent(new Event("ieum-applications-updated"));
-}
 
 export function ApplicationForm() {
   const searchParams = useSearchParams();
@@ -37,6 +17,10 @@ export function ApplicationForm() {
   const [programs, setPrograms] = useState<Program[]>(initialPrograms);
   const [program, setProgram] = useState(initialProgram);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const submittingRef = useRef(false);
+  const requestId = useRef<string | null>(null);
 
   useEffect(() => {
     fetch("/api/programs", { cache: "no-store" })
@@ -57,32 +41,36 @@ export function ApplicationForm() {
       });
   }, [requestedProgram]);
 
-  function submitApplication(formData: FormData) {
+  async function submitApplication(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submittingRef.current) return;
+    const formData = new FormData(event.currentTarget);
     const name = String(formData.get("name") || "").trim();
     const phone = String(formData.get("phone") || "").trim();
     const memo = String(formData.get("memo") || "").trim();
-
-    if (!name || !phone || !program) return;
-
-    const application: Application = {
-      id: Date.now(),
-      name,
-      phone,
-      program,
-      memo,
-      status: "접수",
-      createdAt: new Intl.DateTimeFormat("ko-KR", {
-        year: "numeric",
-        month: "2-digit",
-        day: "2-digit",
-      })
-        .format(new Date())
-        .replace(/\. /g, ".")
-        .replace(/\.$/, ""),
-    };
-
-    saveApplications([application, ...loadApplications()]);
-    setSubmitted(true);
+    if (!name || !phone || !program) {
+      setError("이름, 연락처, 신청 강좌를 입력해 주세요.");
+      return;
+    }
+    submittingRef.current = true;
+    setSubmitting(true);
+    setError("");
+    requestId.current ??= crypto.randomUUID();
+    try {
+      const response = await fetch("/api/applications", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name, phone, memo, program, requestId: requestId.current }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "신청을 저장하지 못했습니다.");
+      setSubmitted(true);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "연결을 확인한 뒤 다시 시도해 주세요.");
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -114,15 +102,9 @@ export function ApplicationForm() {
               <p className="text-sm font-black tracking-[0.18em] text-leaf">DONE</p>
               <h2 className="mt-3 text-3xl font-black">신청이 접수되었습니다</h2>
               <p className="mx-auto mt-4 max-w-xl leading-8 text-white/65">
-                관리자페이지의 신청자 관리 목록에서 방금 신청한 내용을 확인할 수 있습니다.
+                담당자가 신청 내용을 확인한 후 남겨주신 연락처로 안내해 드립니다.
               </p>
               <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-                <a
-                  href="/admin"
-                  className="rounded-full bg-leaf px-7 py-4 font-black text-cocoa transition hover:bg-citrus"
-                >
-                  관리자페이지에서 확인
-                </a>
                 <a
                   href="/"
                   className="rounded-full border border-white/15 px-7 py-4 font-black text-white transition hover:border-leaf hover:text-leaf"
@@ -132,7 +114,9 @@ export function ApplicationForm() {
               </div>
             </div>
           ) : (
-            <form action={submitApplication} className="grid gap-5">
+            <form onSubmit={submitApplication} className="grid gap-5">
+              <fieldset disabled={submitting} className="grid min-w-0 gap-5">
+              {error ? <p role="alert" className="text-citrus">{error}</p> : null}
               <label className="grid gap-2 text-sm font-bold text-white/70">
                 신청 강좌
                 <select
@@ -160,8 +144,9 @@ export function ApplicationForm() {
                 type="submit"
                 className="rounded-full bg-leaf px-8 py-4 font-black text-cocoa transition hover:bg-citrus"
               >
-                신청 제출하기
+                {submitting ? "신청을 저장하는 중…" : "신청 제출하기"}
               </button>
+              </fieldset>
             </form>
           )}
         </section>

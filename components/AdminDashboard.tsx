@@ -4,7 +4,6 @@ import { useEffect, useMemo, useState } from "react";
 import Image from "next/image";
 import {
   APPLICATION_STORAGE_KEY,
-  applications as initialApplications,
   type Application,
   type ApplicationStatus,
 } from "@/data/admin";
@@ -35,46 +34,123 @@ function loadSavedApplications() {
 
   try {
     const saved = window.localStorage.getItem(APPLICATION_STORAGE_KEY);
-    return saved ? (JSON.parse(saved) as Application[]) : [];
+    const parsed = saved ? JSON.parse(saved) : [];
+    return Array.isArray(parsed) ? parsed.filter((item): item is Application => item && typeof item === "object" && typeof item.id === "number") : [];
   } catch {
     return [];
   }
 }
 
-function saveApplications(applications: Application[]) {
-  window.localStorage.setItem(APPLICATION_STORAGE_KEY, JSON.stringify(applications));
-}
 
 export function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<Tab>("programs");
   const [programs, setPrograms] = useState(initialPrograms);
   const [notices, setNotices] = useState(initialNotices);
   const [reviews, setReviews] = useState(initialReviews);
-  const [applications, setApplications] = useState<Application[]>(initialApplications);
+  const [applications, setApplications] = useState<Application[]>([]);
   const [selectedProgram, setSelectedProgram] = useState(initialPrograms[0]?.title ?? "");
   const [adminPassword, setAdminPassword] = useState("");
   const [programMessage, setProgramMessage] = useState("");
   const [programLoading, setProgramLoading] = useState(true);
 
+  const [applicationPassword, setApplicationPassword] = useState("");
+  const [applicationMessage, setApplicationMessage] = useState("");
+  const [applicationLoading, setApplicationLoading] = useState(false);
+  const [applicationRefresh, setApplicationRefresh] = useState(0);
+  const [legacyCount, setLegacyCount] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [updatingId, setUpdatingId] = useState<number | null>(null);
+
   useEffect(() => {
-    const syncApplications = () => {
-      const savedApplications = loadSavedApplications();
-      setApplications([...savedApplications, ...initialApplications]);
-    };
-
-    syncApplications();
-    window.addEventListener("storage", syncApplications);
-    window.addEventListener("ieum-applications-updated", syncApplications);
-
-    return () => {
-      window.removeEventListener("storage", syncApplications);
-      window.removeEventListener("ieum-applications-updated", syncApplications);
-    };
+    setLegacyCount(loadSavedApplications().filter((item) => item.id > 1000).length);
   }, []);
+
+  useEffect(() => {
+    if (!applicationPassword) return;
+    let cancelled = false;
+    let running = false;
+    const controller = new AbortController();
+    async function refresh() {
+      if (running) return;
+      running = true;
+      setApplicationLoading(true);
+      try {
+        const all: Application[] = [];
+        let hasMore = true;
+        while (hasMore) {
+          const response = await fetch(`/api/applications?offset=${all.length}`, {
+            headers: { "x-admin-password": applicationPassword },
+            cache: "no-store",
+            signal: controller.signal,
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.message || "신청 목록을 불러오지 못했습니다.");
+          all.push(...data.applications);
+          hasMore = data.hasMore;
+        }
+        if (!cancelled) {
+          setApplications(all);
+          setApplicationMessage(all.length ? "" : "아직 접수된 신청이 없습니다.");
+          window.sessionStorage.setItem("ieum-admin-password", applicationPassword);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setApplications([]);
+          setApplicationMessage(error instanceof Error ? error.message : "목록을 불러오지 못했습니다.");
+        }
+      } finally {
+        running = false;
+        if (!cancelled) setApplicationLoading(false);
+      }
+    }
+    void refresh();
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 30000);
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    return () => {
+      cancelled = true;
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [applicationPassword, applicationRefresh]);
+
+  function unlockApplications(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setApplications([]);
+    setApplicationPassword(adminPassword);
+    setApplicationRefresh((value) => value + 1);
+  }
+
+  async function importLegacyApplications() {
+    if (importing) return;
+    const legacy = loadSavedApplications().filter((item) => item.id > 1000);
+    if (!legacy.length) return;
+    setImporting(true);
+    try {
+      for (let offset = 0; offset < legacy.length; offset += 500) {
+        const response = await fetch("/api/applications", {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "x-admin-password": applicationPassword },
+          body: JSON.stringify({ applications: legacy.slice(offset, offset + 500) }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.message || "기존 신청을 가져오지 못했습니다.");
+      }
+      // Keep the local copy as a backup. Retrying the import is safe.
+      setLegacyCount(0);
+      setApplicationRefresh((value) => value + 1);
+    } catch (error) {
+      setApplicationMessage(error instanceof Error ? error.message : "가져오기에 실패했습니다.");
+    } finally { setImporting(false); }
+  }
 
   useEffect(() => {
     const savedPassword = window.sessionStorage.getItem("ieum-admin-password") ?? "";
     setAdminPassword(savedPassword);
+    setApplicationPassword(savedPassword);
 
     fetch("/api/programs", { cache: "no-store" })
       .then((response) => response.json())
@@ -184,13 +260,22 @@ export function AdminDashboard() {
     setReviews((current) => [{ name, program, comment }, ...current]);
   }
 
-  function updateApplicationStatus(id: number, status: ApplicationStatus) {
-    const updatedApplications = applications.map((application) =>
-      application.id === id ? { ...application, status } : application,
-    );
-
-    setApplications(updatedApplications);
-    saveApplications(updatedApplications.filter((application) => application.id > 1000));
+  async function updateApplicationStatus(id: number, status: ApplicationStatus) {
+    if (updatingId !== null) return;
+    setUpdatingId(id);
+    try {
+      const response = await fetch("/api/applications", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", "x-admin-password": applicationPassword },
+        body: JSON.stringify({ id, status }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || "상태 변경에 실패했습니다.");
+      setApplications((current) => current.map((item) => item.id === id ? data.application : item));
+      setApplicationRefresh((value) => value + 1);
+    } catch (error) {
+      setApplicationMessage(error instanceof Error ? error.message : "상태 변경에 실패했습니다.");
+    } finally { setUpdatingId(null); }
   }
 
   return (
@@ -330,11 +415,35 @@ export function AdminDashboard() {
           {activeTab === "applications" ? (
             <AdminList title="신청자 목록">
               <div className="mb-5 rounded-3xl border border-leaf/20 bg-leaf/10 p-5">
-                <p className="text-sm font-black text-leaf">신청서 연결 완료</p>
+                <p className="text-sm font-black text-leaf">신청자 관리</p>
                 <p className="mt-2 leading-7 text-white/65">
-                  메인페이지 프로그램 카드를 누르면 신청서가 열리고, 제출된 신청 내용이 이 목록에 표시됩니다.
+                  접수된 신청을 모든 기기에서 확인할 수 있습니다. 목록은 30초마다 갱신됩니다.
                 </p>
               </div>
+              <form onSubmit={unlockApplications} className="flex flex-wrap items-end gap-3">
+                <label className="grid gap-2 text-sm font-bold text-white/70">
+                  관리자 비밀번호
+                  <input type="password" required autoComplete="current-password" value={adminPassword}
+                    onChange={(event) => setAdminPassword(event.target.value)}
+                    className="rounded-2xl border border-white/10 bg-cocoa px-4 py-3 text-white" />
+                </label>
+                <button type="submit" disabled={applicationLoading}
+                  className="rounded-full bg-leaf px-5 py-3 font-black text-cocoa disabled:opacity-50">
+                  신청 목록 확인 / 새로고침
+                </button>
+              </form>
+              {applicationLoading ? <p role="status">목록을 불러오는 중입니다.</p> : null}
+              {applicationMessage ? <p role="status" className="text-citrus">{applicationMessage}</p> : null}
+              {legacyCount > 0 ? (
+                <div className="rounded-2xl border border-leaf/20 p-4">
+                  <p>이 기기에만 저장된 기존 신청 {legacyCount}건이 있습니다.</p>
+                  <button type="button" disabled={!applicationPassword || importing}
+                    onClick={importLegacyApplications}
+                    className="mt-3 rounded-full bg-leaf px-5 py-3 font-black text-cocoa disabled:opacity-50">
+                    {importing ? "가져오는 중…" : "기존 신청을 서버로 가져오기"}
+                  </button>
+                </div>
+              ) : null}
               {applications.map((application) => (
                 <ItemCard key={application.id}>
                   <div>
@@ -354,6 +463,7 @@ export function AdminDashboard() {
                       <button
                         key={status}
                         type="button"
+                        disabled={updatingId !== null}
                         onClick={() => updateApplicationStatus(application.id, status)}
                         className="rounded-full border border-white/10 px-4 py-2 text-xs font-black text-white/60 hover:border-leaf hover:text-leaf"
                       >
